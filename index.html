@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Still Speeding LLC — LTC Generator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            color: #e5e5e5;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .tc-display { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+        .tc-seg {
+            background: transparent; border: 1px solid transparent; outline: none;
+            text-align: center; width: 2.1ch; color: #fff; font: inherit;
+            line-height: 1.25; padding: 0.06em 0.04em; height: auto;
+            box-sizing: content-box; border-radius: 10px; caret-color: #fff;
+            -webkit-appearance: none; appearance: none;
+        }
+        .tc-seg:not([readonly]):hover { background: rgba(255,255,255,0.05); }
+        .tc-seg:focus { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.25); }
+        .tc-colon { opacity: 0.45; }
+
+        /* Frame-rate buttons + expand-on-select detail */
+        .rate-btn {
+            display: flex; flex-direction: column; align-items: center; width: 100%;
+            padding: 0.65rem 0.5rem; border: 1px solid #27272a; border-radius: 0.5rem;
+            background: #000; color: #d4d4d8; font-weight: 700; font-size: 0.8rem;
+            cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+        }
+        .rate-btn:hover { border-color: #52525b; }
+        .rate-btn.active { background: #fff; color: #000; border-color: #fff; }
+        .rate-detail {
+            max-height: 0; opacity: 0; overflow: hidden; margin-top: 0;
+            font-size: 0.58rem; font-weight: 600; line-height: 1.35; letter-spacing: 0.01em; text-align: center;
+            transition: max-height .25s ease, opacity .25s ease, margin-top .25s ease;
+        }
+        .rate-btn.active .rate-detail { max-height: 10rem; opacity: 0.6; margin-top: 0.35rem; }
+
+        /* Shooting-rate roller (horizontal snap selector) */
+        .roller-center { position: relative; }
+        .roller-center::before, .roller-center::after { content:""; position:absolute; top:0; bottom:0; width:34px; pointer-events:none; z-index:2; }
+        .roller-center::before { left:0; background:linear-gradient(90deg,#000,transparent); }
+        .roller-center::after  { right:0; background:linear-gradient(270deg,#000,transparent); }
+        .roller { display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; padding:6px calc(50% - 40px); -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+        .roller::-webkit-scrollbar { display:none; }
+        .roll-item { scroll-snap-align:center; flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:72px; padding:0.5rem 0.6rem; border:1px solid #27272a; border-radius:0.6rem; background:#000; cursor:pointer; transition:background .15s, border-color .15s, transform .15s; }
+        .roll-item:hover { border-color:#52525b; }
+        .roll-item.active { background:#fff; border-color:#fff; transform:scale(1.06); }
+        .roll-num { font-family:'JetBrains Mono',monospace; font-weight:700; font-size:0.95rem; color:#e5e5e5; line-height:1.1; }
+        .roll-item.active .roll-num { color:#000; }
+        .roll-sub { font-size:0.52rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:#71717a; margin-top:2px; }
+        .roll-item.active .roll-sub { color:#3f3f46; }
+
+        /* ND / DF segmented toggle */
+        .df-seg { display: inline-flex; padding: 3px; gap: 3px; background: #09090b; border: 1px solid #27272a; border-radius: 9px; }
+        .df-opt { padding: 4px 14px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #a1a1aa; cursor: pointer; transition: all .15s; }
+        .df-opt.active { background: #fff; color: #000; }
+        .df-seg.disabled { opacity: 0.4; pointer-events: none; }
+
+        /* Output mode toggle (Download / Live) */
+        .out-seg { display: inline-flex; padding: 4px; gap: 4px; background: #09090b; border: 1px solid #27272a; border-radius: 12px; }
+        .out-opt { padding: 8px 20px; border-radius: 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #a1a1aa; cursor: pointer; transition: all .15s; }
+        .out-opt.active { background: #fff; color: #000; }
+
+        /* Render loading overlay */
+        .wave-track {
+            height: 46px; width: 100%; max-width: 520px;
+            background-repeat: repeat-x; background-position: 0 50%;
+            background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='46'><path d='M0 14 H15 V32 H30 V14 H45 V32 H60 V14' fill='none' stroke='%23ffffff' stroke-width='2.5'/></svg>");
+            animation: waveScroll 1s linear infinite; opacity: 0.85;
+            -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+        }
+        @keyframes waveScroll { to { background-position: -60px 50%; } }
+        .render-bar { width: 220px; height: 3px; background: #1f1f23; border-radius: 3px; overflow: hidden; }
+        .render-bar-fill { height: 100%; width: 0%; background: #fff; border-radius: 3px; transition: width .12s linear; }
+        .running-glow { box-shadow: 0 0 0 1px rgba(255,255,255,0.15), 0 0 40px -10px rgba(255,255,255,0.25); }
+        .seg-btn { transition: all 0.15s ease; }
+        input[type="range"] { accent-color: #ffffff; }
+        .live-dot { animation: pulse 1.1s ease-in-out infinite; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <nav class="border-b border-zinc-900 px-6 py-4">
+        <div class="max-w-3xl mx-auto flex items-center gap-3">
+            <div class="w-10 h-10 bg-white rounded-lg flex items-center justify-center shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" class="text-black" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div>
+                <h1 class="text-lg font-bold tracking-tight text-white leading-none">Still Speeding LLC</h1>
+                <p class="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-1">SMPTE LTC Generator</p>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-1 max-w-3xl w-full mx-auto px-6 py-8 flex flex-col gap-6">
+
+        <!-- Timecode display -->
+        <div id="tcPanel" class="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 sm:p-8 text-center transition-all">
+            <div class="flex items-center justify-center gap-2 mb-3">
+                <span id="liveDot" class="w-2 h-2 rounded-full bg-zinc-700"></span>
+                <span id="statusText" class="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Stopped</span>
+            </div>
+            <div class="tc-display mono text-4xl sm:text-6xl font-bold text-white flex items-center justify-center">
+                <input id="tcH" class="tc-seg" type="text" inputmode="numeric" maxlength="2" value="00" aria-label="Hours">
+                <span class="tc-colon">:</span>
+                <input id="tcM" class="tc-seg" type="text" inputmode="numeric" maxlength="2" value="00" aria-label="Minutes">
+                <span class="tc-colon">:</span>
+                <input id="tcS" class="tc-seg" type="text" inputmode="numeric" maxlength="2" value="00" aria-label="Seconds">
+                <span id="tcSep" class="tc-colon">:</span>
+                <input id="tcF" class="tc-seg" type="text" inputmode="numeric" maxlength="2" value="00" aria-label="Frames">
+            </div>
+            <div id="rateLabel" class="text-xs text-zinc-500 font-bold uppercase tracking-widest mt-3">23.976 fps</div>
+        </div>
+
+        <!-- Output mode -->
+        <div class="flex justify-center">
+            <div id="modeToggle" class="out-seg">
+                <button data-v="download" class="out-opt active">Download File</button>
+                <button data-v="generate" class="out-opt">Live Output</button>
+            </div>
+        </div>
+
+        <!-- Download (render to file) -->
+        <div id="downloadBlock">
+            <div class="flex items-center justify-between mb-3 gap-2 flex-wrap">
+                <h2 class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">File Length</h2>
+                <div class="flex items-center gap-2">
+                    <select id="bitSelect" class="bg-black border border-zinc-800 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-300 outline-none cursor-pointer mono">
+                        <option value="16">16-bit</option>
+                        <option value="24" selected>24-bit</option>
+                    </select>
+                    <select id="srSelect" class="bg-black border border-zinc-800 rounded-lg px-2 py-1 text-[10px] font-bold text-zinc-300 outline-none cursor-pointer mono">
+                        <option value="44100">44.1 kHz</option>
+                        <option value="48000" selected>48 kHz</option>
+                        <option value="96000">96 kHz</option>
+                    </select>
+                    <span class="text-[10px] text-zinc-600 font-bold mono">mono</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 mb-3 mono">
+                <input id="durM" type="text" inputmode="numeric" maxlength="3" value="05" class="w-16 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-center text-white text-sm focus:border-zinc-500 outline-none">
+                <span class="text-zinc-500 text-xs font-bold">min</span>
+                <input id="durS" type="text" inputmode="numeric" maxlength="2" value="00" class="w-16 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-center text-white text-sm focus:border-zinc-500 outline-none">
+                <span class="text-zinc-500 text-xs font-bold">sec</span>
+            </div>
+            <button id="downloadBtn" class="w-full bg-white hover:bg-zinc-200 text-black font-bold uppercase tracking-wider text-sm py-4 rounded-xl transition-colors">Download LTC WAV</button>
+            <p id="exportNote" class="text-[10px] text-zinc-600 mt-2 leading-relaxed">Renders the current rate, start value &amp; output level to a file — drop it onto a mono Pro Tools track and spot it to your start TC. Match the session sample rate to avoid a conversion.</p>
+        </div>
+
+        <!-- Generate (live output to device output / speakers) -->
+        <div id="generateBlock" class="hidden">
+            <div class="grid grid-cols-2 gap-3">
+                <button id="startBtn" class="bg-white hover:bg-zinc-200 text-black font-bold uppercase tracking-wider text-sm py-4 rounded-xl transition-colors">Play to Output</button>
+                <button id="stopBtn" class="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-white font-bold uppercase tracking-wider text-sm py-4 rounded-xl transition-colors" disabled>Stop</button>
+            </div>
+            <p class="text-[10px] text-zinc-600 mt-2 leading-relaxed">Plays LTC out your device's audio output in real time — feed it to a Lockit, Tentacle, or any sync box.</p>
+        </div>
+
+        <!-- Shooting rate -->
+        <div>
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Shooting Rate</h2>
+                <span class="text-[10px] text-zinc-600">Scroll · sets the matching LTC base</span>
+            </div>
+            <div class="roller-center">
+                <div id="shootRoller" class="roller"></div>
+            </div>
+            <p id="shootReadout" class="text-[11px] text-zinc-400 mt-3 text-center leading-relaxed"></p>
+        </div>
+
+        <!-- Frame rate -->
+        <div>
+            <h2 class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mb-3">LTC Base Rate</h2>
+            <div id="rateGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-2 items-start"></div>
+            <div class="flex items-center gap-3 mt-3 flex-wrap">
+                <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Count</span>
+                <div id="dfToggle" class="df-seg">
+                    <button data-v="nd" class="df-opt active">ND</button>
+                    <button data-v="df" class="df-opt">DF</button>
+                </div>
+                <span class="text-[10px] text-zinc-600">Drop-frame applies to 29.97 &amp; 30</span>
+            </div>
+        </div>
+
+        <!-- Start value -->
+        <div>
+            <h2 class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mb-3">Start Value</h2>
+            <div class="flex flex-wrap gap-2">
+                <button data-mode="custom" class="mode-btn seg-btn px-4 py-2 rounded-lg text-xs font-bold border border-white bg-white text-black">Custom</button>
+                <button data-mode="tod" class="mode-btn seg-btn px-4 py-2 rounded-lg text-xs font-bold border border-zinc-800 bg-black text-zinc-300 hover:border-zinc-600">Time of Day</button>
+            </div>
+            <p id="modeHint" class="text-[10px] text-zinc-600 mt-2 leading-relaxed">Tap the timecode above to set your start value.</p>
+        </div>
+
+        <!-- Output level -->
+        <div>
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Output Level</h2>
+                <span id="levelLabel" class="text-[10px] text-zinc-400 font-bold mono">50%</span>
+            </div>
+            <input id="levelSlider" type="range" min="10" max="100" value="50" class="w-full">
+        </div>
+
+        <!-- Field notes -->
+        <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-xs text-zinc-400 leading-relaxed">
+            <p class="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mb-2">On-Cart Notes</p>
+            <ul class="list-disc list-inside space-y-1 marker:text-zinc-600">
+                <li>This outputs <span class="text-zinc-200 font-semibold">real SMPTE LTC</span> — feed it to a camera's TC-in, or into a mic/line input for audio-LTC bodies.</li>
+                <li>Set device volume to <span class="text-zinc-200 font-semibold">max</span>, then trim with the level slider. Mic inputs usually need a pad.</li>
+                <li>Disable any EQ / audio "enhancements" on the output device — they distort the bitstream.</li>
+                <li>Output is mono (same signal both channels). Use a TS/TRS cable to the camera's TC or audio input.</li>
+                <li><span class="text-zinc-200 font-semibold">Spacebar</span> toggles start/stop.</li>
+            </ul>
+        </div>
+    </main>
+
+    <footer class="border-t border-zinc-900 px-6 py-4 text-center">
+        <p class="text-[10px] text-zinc-600 font-bold uppercase tracking-widest">Still Speeding LLC · Camera Audio &amp; Timecode</p>
+    </footer>
+
+    <!-- Render loading overlay -->
+    <div id="renderOverlay" class="hidden fixed inset-0 z-[200] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center gap-7 px-6">
+        <div class="wave-track"></div>
+        <div id="renderTC" class="tc-display mono text-4xl sm:text-6xl font-bold text-white">00:00:00:00</div>
+        <div class="flex items-center gap-3">
+            <span class="w-2 h-2 rounded-full bg-white live-dot"></span>
+            <span class="text-[11px] font-bold uppercase tracking-[0.35em] text-zinc-300">Rendering LTC</span>
+        </div>
+        <div class="render-bar"><div class="render-bar-fill"></div></div>
+        <button id="cancelRenderBtn" class="mt-2 px-6 py-2 rounded-xl border border-zinc-700 bg-transparent text-zinc-400 hover:text-white hover:border-zinc-400 text-xs font-bold uppercase tracking-widest transition-colors">Cancel</button>
+    </div>
+
+    <script>
+    "use strict";
+    (function () {
+        // ------------------------------------------------------------------
+        // Frame-rate presets. `mult` = real-rate factor (1000/1001 for pulldown).
+        // bitrate fed to the worklet = 80 * nominalFps * mult.
+        // ------------------------------------------------------------------
+        // Each base rate + the off-speed/HFR shooting rates that jam to it.
+        const RATES = [
+            { id: "23.976", label: "23.976", nominalFps: 24, mult: 1000 / 1001, dropCapable: false, shoot: "47.95 · 71.93 · 95.90 · 119.88" },
+            { id: "24",     label: "24",     nominalFps: 24, mult: 1,           dropCapable: false, shoot: "48 · 72 · 96 · 120" },
+            { id: "25",     label: "25",     nominalFps: 25, mult: 1,           dropCapable: false, shoot: "50 · 75 · 100 · 150" },
+            { id: "29.97",  label: "29.97",  nominalFps: 30, mult: 1000 / 1001, dropCapable: true,  shoot: "59.94 · 119.88" },
+            { id: "30",     label: "30",     nominalFps: 30, mult: 1,           dropCapable: true,  shoot: "60 · 120" }
+        ];
+        let rate = RATES[0];   // default 23.976
+        let dropOn = false;    // ND vs DF — only meaningful on drop-capable rates
+        let startMode = "custom";
+        let outMode = "download"; // "download" (render file) vs "generate" (live output)
+        let level = 0.5;
+        const currentDrop = () => !!(rate.dropCapable && dropOn);
+
+        // ------------------------------------------------------------------
+        // Pure-JS SMPTE LTC sample generator. No AudioWorklet — so it runs
+        // straight from a local file:// page. One stateful generator drives
+        // both the live ScriptProcessor output and the offline file render.
+        // ------------------------------------------------------------------
+        function makeLTCGen(o) {
+            const nominalFps = o.nominalFps, drop = !!o.drop, sampleRate = o.sampleRate;
+            const bitrate = 80 * nominalFps * o.mult;     // bits per second
+            const is25 = nominalFps === 25;
+            let h = o.h | 0, m = o.m | 0, s = o.s | 0, f = o.f | 0;
+            let level = 1, bitPhase = 0, bitIndex = 0, midDone = false;
+            const bits = new Uint8Array(80);
+            const SYNC = [0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,1];
+            const putBCD = (val, nb, start) => { for (let i = 0; i < nb; i++) bits[start + i] = (val >> i) & 1; };
+            function buildFrame() {
+                bits.fill(0);
+                putBCD(f % 10, 4, 0); putBCD((f / 10) | 0, 2, 8);
+                bits[10] = drop ? 1 : 0; bits[11] = 0;       // drop-frame / colour-frame flags
+                putBCD(s % 10, 4, 16); putBCD((s / 10) | 0, 3, 24);
+                putBCD(m % 10, 4, 32); putBCD((m / 10) | 0, 3, 40);
+                putBCD(h % 10, 4, 48); putBCD((h / 10) | 0, 2, 56);
+                for (let i = 0; i < 16; i++) bits[64 + i] = SYNC[i];   // sync word
+                let zeros = 0; for (let i = 0; i < 80; i++) if (bits[i] === 0) zeros++;
+                if (zeros & 1) bits[is25 ? 59 : 27] = 1;     // polarity-correction bit
+            }
+            function advanceFrame() {
+                f++;
+                if (f >= nominalFps) {
+                    f = 0; s++;
+                    if (s >= 60) {
+                        s = 0; m++;
+                        if (m >= 60) { m = 0; h = (h + 1) % 24; }
+                        if (drop && (m % 10 !== 0)) f = 2;   // skip frames 0 & 1 except every 10th minute
+                    }
+                }
+            }
+            buildFrame();
+            return {
+                amp: o.amp,
+                get tc() { return { h, m, s, f }; },
+                // Write n samples of biphase-mark-coded LTC into out.
+                fill(out, n) {
+                    const inc = bitrate / sampleRate, a = this.amp;
+                    for (let i = 0; i < n; i++) {
+                        bitPhase += inc;
+                        while (bitPhase >= 1) {
+                            bitPhase -= 1;
+                            level = -level;            // edge at every bit boundary
+                            midDone = false;
+                            bitIndex++;
+                            if (bitIndex >= 80) { bitIndex = 0; advanceFrame(); buildFrame(); }
+                        }
+                        if (!midDone && bits[bitIndex] === 1 && bitPhase >= 0.5) { level = -level; midDone = true; }
+                        out[i] = level * a;
+                    }
+                }
+            };
+        }
+
+        // ------------------------------------------------------------------
+        // DOM
+        // ------------------------------------------------------------------
+        const segH = document.getElementById("tcH");
+        const segM = document.getElementById("tcM");
+        const segS = document.getElementById("tcS");
+        const segF = document.getElementById("tcF");
+        const segs = [segH, segM, segS, segF];
+        const tcSep = document.getElementById("tcSep");
+        const rateLabel = document.getElementById("rateLabel");
+        const statusText = document.getElementById("statusText");
+        const liveDot = document.getElementById("liveDot");
+        const tcPanel = document.getElementById("tcPanel");
+        const startBtn = document.getElementById("startBtn");
+        const stopBtn = document.getElementById("stopBtn");
+        const rateGrid = document.getElementById("rateGrid");
+        const dfToggle = document.getElementById("dfToggle");
+        const modeHint = document.getElementById("modeHint");
+        const levelSlider = document.getElementById("levelSlider");
+        const levelLabel = document.getElementById("levelLabel");
+
+        let ctx = null, spNode = null, liveGen = null, running = false, todTimer = null, liveDispTimer = null;
+        // Display clock — drives the on-screen counter off the audio clock so it ticks every frame.
+        let dispRAF = null, dispStart = 0, dispFrames = 0, dispTC = null, dispRate = null;
+
+        const pad = v => String(v).padStart(2, "0");
+        // Per-segment max: hours, minutes, seconds, frames (frames depends on rate).
+        const segMax = i => [23, 59, 59, rate.nominalFps - 1][i];
+        const setSegs = (h, m, s, f) => { segH.value = pad(h); segM.value = pad(m); segS.value = pad(s); segF.value = pad(f); };
+        const setSep = () => { tcSep.textContent = currentDrop() ? ";" : ":"; };
+
+        // Editable only while stopped and in Custom mode.
+        function updateEditability() {
+            const editable = !running && startMode === "custom";
+            segs.forEach(el => { el.readOnly = !editable; });
+        }
+
+        // Time-of-day: keep the display ticking with the system clock while stopped.
+        function startTodTicker() {
+            clearInterval(todTimer); todTimer = null;
+            if (!running && startMode === "tod") { fillTod(); todTimer = setInterval(fillTod, 250); }
+        }
+        function fillTod() {
+            const d = new Date();
+            setSegs(d.getHours(), d.getMinutes(), d.getSeconds(), Math.floor(d.getMilliseconds() / 1000 * rate.nominalFps));
+        }
+
+        // Frame-rate label helpers.
+        const rateSuffix = () => rate.dropCapable ? (dropOn ? " · DF" : " · ND") : "";
+        const setRateLabel = () => { rateLabel.textContent = rate.label + " fps" + rateSuffix(); };
+
+        // ND / DF toggle — only active on drop-capable rates (29.97, 30).
+        function paintDf() {
+            const cap = rate.dropCapable;
+            dfToggle.classList.toggle("disabled", !cap);
+            dfToggle.querySelectorAll(".df-opt").forEach(o => {
+                const active = cap ? (o.dataset.v === (dropOn ? "df" : "nd")) : (o.dataset.v === "nd");
+                o.classList.toggle("active", active);
+            });
+        }
+        dfToggle.querySelectorAll(".df-opt").forEach(opt => {
+            opt.addEventListener("click", () => {
+                if (!rate.dropCapable) return;
+                dropOn = opt.dataset.v === "df";
+                paintDf(); setSep(); setRateLabel();
+                reconfigLive();
+            });
+        });
+
+        // Frame-rate buttons. The selected one expands to show compatible shooting rates.
+        function paintRates() {
+            rateGrid.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.id === rate.id));
+        }
+        // Apply a base rate to the generator + UI. `fromRoller` avoids a feedback
+        // loop when the call originates from the shooting-rate roller itself.
+        function selectRate(r, fromRoller) {
+            rate = r;
+            paintRates(); paintDf(); setSep(); setRateLabel();
+            // Clamp the frames field to the new rate.
+            if (parseInt(segF.value || "0", 10) > rate.nominalFps - 1) segF.value = pad(rate.nominalFps - 1);
+            reconfigLive();
+            if (!running && startMode === "tod") fillTod();
+            if (!fromRoller) syncRollerToBase(r);
+        }
+        // Build the "Shoots:" detail with the playback speed each off-speed rate
+        // resolves to once conformed to this base (shoot N× base → plays 1/N speed).
+        function shootDetail(r) {
+            const baseReal = r.nominalFps * r.mult;
+            const parts = r.shoot.split("·").map(s => s.trim()).filter(Boolean).map(s => {
+                const mult = Math.round(parseFloat(s) / baseReal);
+                return s + " (" + Math.round(100 / mult) + "%)";
+            });
+            return "Shoots: " + parts.join(" · ") + "<br>( ) = playback speed at " + r.label;
+        }
+        RATES.forEach(r => {
+            const b = document.createElement("button");
+            b.dataset.id = r.id;
+            b.className = "rate-btn seg-btn";
+            b.innerHTML = '<span class="rate-name">' + r.label + '</span><span class="rate-detail">' + shootDetail(r) + '</span>';
+            b.addEventListener("click", () => selectRate(r, false));
+            rateGrid.appendChild(b);
+        });
+        paintRates();
+
+        // ------------------------------------------------------------------
+        // Shooting-rate roller. Each entry maps an on-set shooting fps to the
+        // LTC base it stays frame-locked to (base × a whole-number multiple).
+        // Pick a rate and it sets the generator's base for you.
+        // ------------------------------------------------------------------
+        const shootRoller = document.getElementById("shootRoller");
+        const shootReadout = document.getElementById("shootReadout");
+        const SHOOT = [];
+        RATES.forEach(r => {
+            const baseReal = r.nominalFps * r.mult;
+            SHOOT.push({ label: r.label, shoot: baseReal, base: r, mult: 1 });   // native (no overcrank)
+            r.shoot.split("·").map(s => s.trim()).filter(Boolean).forEach(s => {
+                const v = parseFloat(s);
+                SHOOT.push({ label: s, shoot: v, base: r, mult: Math.round(v / baseReal) });
+            });
+        });
+        SHOOT.sort((a, b) => a.shoot - b.shoot || (a.base.nominalFps * a.base.mult) - (b.base.nominalFps * b.base.mult));
+
+        let shootIdx = -1, rollerLock = false, snapTimer = null;
+        const shootText = it => it.mult === 1
+            ? it.label + " fps is your base — LTC runs " + it.base.label + " fps, no overcrank, plays at 100%."
+            : "Shoot " + it.label + " fps  →  jam LTC at " + it.base.label + " fps  ·  " + it.mult + "× base  ·  plays at " + Math.round(100 / it.mult) + "%.";
+
+        SHOOT.forEach((it, i) => {
+            const el = document.createElement("div");
+            el.className = "roll-item";
+            el.dataset.i = i;
+            el.innerHTML = '<span class="roll-num">' + it.label + '</span><span class="roll-sub">LTC ' + it.base.label + '</span>';
+            el.addEventListener("click", () => setShoot(i, true));
+            shootRoller.appendChild(el);
+        });
+        function paintShoot() {
+            shootRoller.querySelectorAll(".roll-item").forEach((el, i) => el.classList.toggle("active", i === shootIdx));
+        }
+        function setShoot(i, doScroll) {
+            if (i < 0 || i >= SHOOT.length) return;
+            shootIdx = i;
+            const it = SHOOT[i];
+            paintShoot();
+            shootReadout.textContent = shootText(it);
+            if (rate.id !== it.base.id) selectRate(it.base, true);   // fromRoller: don't bounce back
+            if (doScroll) {
+                const el = shootRoller.querySelector('.roll-item[data-i="' + i + '"]');
+                if (el) { rollerLock = true; el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); setTimeout(() => rollerLock = false, 340); }
+            }
+        }
+        // When a base button is tapped directly, move the roller to that base's native entry.
+        function syncRollerToBase(r) {
+            const i = SHOOT.findIndex(it => it.base.id === r.id && it.mult === 1);
+            if (i >= 0 && i !== shootIdx) setShoot(i, true);
+        }
+        // Center-snap detection: whichever item lands nearest the middle becomes the pick.
+        shootRoller.addEventListener("scroll", () => {
+            if (rollerLock) return;
+            clearTimeout(snapTimer);
+            snapTimer = setTimeout(() => {
+                const box = shootRoller.getBoundingClientRect();
+                const cx = box.left + box.width / 2;
+                let best = -1, bd = Infinity;
+                shootRoller.querySelectorAll(".roll-item").forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    const d = Math.abs(r.left + r.width / 2 - cx);
+                    if (d < bd) { bd = d; best = +el.dataset.i; }
+                });
+                if (best >= 0 && best !== shootIdx) setShoot(best, false);
+            }, 90);
+        });
+        // Center the default base on load (instant, no selectRate churn).
+        requestAnimationFrame(() => {
+            const i = SHOOT.findIndex(it => it.base.id === rate.id && it.mult === 1);
+            if (i >= 0) {
+                shootIdx = i; paintShoot(); shootReadout.textContent = shootText(SHOOT[i]);
+                const el = shootRoller.querySelector('.roll-item[data-i="' + i + '"]');
+                if (el) el.scrollIntoView({ inline: "center", block: "nearest" });
+            }
+        });
+
+        // Start-mode buttons (Custom / Time of Day).
+        function setMode(mode) {
+            startMode = mode;
+            document.querySelectorAll(".mode-btn").forEach(b => {
+                const on = b.dataset.mode === mode;
+                b.className = "mode-btn seg-btn px-4 py-2 rounded-lg text-xs font-bold border " +
+                    (on ? "border-white bg-white text-black" : "border-zinc-800 bg-black text-zinc-300 hover:border-zinc-600");
+            });
+            modeHint.textContent = mode === "tod"
+                ? "Jamming to the system clock — display tracks time of day until you start."
+                : "Tap the timecode above to set your start value.";
+            updateEditability();
+            startTodTicker();
+        }
+        document.querySelectorAll(".mode-btn").forEach(btn =>
+            btn.addEventListener("click", () => setMode(btn.dataset.mode)));
+
+        // Inline editing of the big timecode (Custom mode).
+        segs.forEach((el, i) => {
+            el.addEventListener("focus", () => { if (!el.readOnly) el.select(); });
+            el.addEventListener("input", () => {
+                el.value = el.value.replace(/[^0-9]/g, "").slice(0, 2);
+                if (el.value.length === 2 && i < 3) segs[i + 1].focus(); // auto-advance
+            });
+            el.addEventListener("blur", () => {
+                const v = Math.max(0, Math.min(segMax(i), parseInt(el.value || "0", 10) || 0));
+                el.value = pad(v);
+            });
+        });
+
+        levelSlider.addEventListener("input", () => {
+            level = levelSlider.value / 100;
+            levelLabel.textContent = levelSlider.value + "%";
+            if (liveGen) liveGen.amp = level;
+        });
+
+        // Resolve the configured start timecode.
+        function getStartTime() {
+            if (startMode === "tod") {
+                const d = new Date();
+                return { h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), f: Math.floor(d.getMilliseconds() / 1000 * rate.nominalFps) };
+            }
+            const clamp = (el, hi) => Math.max(0, Math.min(hi, parseInt(el.value || "0", 10) || 0));
+            return { h: clamp(segH, 23), m: clamp(segM, 59), s: clamp(segS, 59), f: clamp(segF, rate.nominalFps - 1) };
+        }
+
+        // ScriptProcessorNode is deprecated but, unlike AudioWorklet, needs no
+        // module fetch — so live output works from a plain file:// page.
+        function ensureLiveAudio() {
+            if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (!spNode) {
+                spNode = ctx.createScriptProcessor(4096, 1, 1);
+                spNode.onaudioprocess = (e) => {
+                    const out = e.outputBuffer.getChannelData(0);
+                    if (liveGen) liveGen.fill(out, out.length);
+                    else out.fill(0);
+                };
+                spNode.connect(ctx.destination);
+            }
+        }
+
+        // Advance a {h,m,s,f} by one frame — identical counting to the generator's
+        // advanceFrame (incl. drop-frame skip), so the display tracks the LTC exactly.
+        function advanceTC(t, fps, drop) {
+            t.f++;
+            if (t.f >= fps) {
+                t.f = 0; t.s++;
+                if (t.s >= 60) {
+                    t.s = 0; t.m++;
+                    if (t.m >= 60) { t.m = 0; t.h = (t.h + 1) % 24; }
+                    if (drop && (t.m % 10 !== 0)) t.f = 2;
+                }
+            }
+        }
+        // Anchor the display clock to the audio clock at timecode `t`.
+        function anchorDisplay(t) {
+            dispStart = ctx ? ctx.currentTime : 0;
+            dispFrames = 0;
+            dispTC = { h: t.h, m: t.m, s: t.s, f: t.f };
+            dispRate = { fps: rate.nominalFps, mult: rate.mult, drop: currentDrop() };
+        }
+        // rAF loop: compute how many frames the audio clock has elapsed and step the
+        // counter up to it — so every frame value is shown, in order, with no skips.
+        function displayLoop() {
+            if (!running) return;
+            if (ctx && dispTC && dispRate) {
+                const elapsed = ctx.currentTime - dispStart;
+                const target = Math.max(0, Math.floor(elapsed * dispRate.fps * dispRate.mult));
+                while (dispFrames < target) { advanceTC(dispTC, dispRate.fps, dispRate.drop); dispFrames++; }
+                setSegs(dispTC.h, dispTC.m, dispTC.s, dispTC.f);
+            }
+            dispRAF = requestAnimationFrame(displayLoop);
+        }
+        function startDisplayLoop() {
+            if (dispRAF) cancelAnimationFrame(dispRAF);
+            dispRAF = requestAnimationFrame(displayLoop);
+        }
+
+        function setRunningUI(on) {
+            running = on;
+            startBtn.disabled = on;
+            stopBtn.disabled = !on;
+            statusText.textContent = on ? "Running · Live output to device" : "Idle · Ready to output";
+            liveDot.className = on ? "w-2 h-2 rounded-full bg-white live-dot" : "w-2 h-2 rounded-full bg-zinc-700";
+            tcPanel.classList.toggle("running-glow", on);
+            tcPanel.classList.toggle("border-zinc-700", on);
+            updateEditability();
+            startTodTicker();
+            if (dispRAF) { cancelAnimationFrame(dispRAF); dispRAF = null; }   // start() restarts it while running
+        }
+
+        async function start() {
+            const t = getStartTime();
+            setSegs(t.h, t.m, t.s, t.f);
+            ensureLiveAudio();
+            try { await ctx.resume(); } catch (e) { /* resume may reject if already running */ }
+            liveGen = makeLTCGen({ nominalFps: rate.nominalFps, mult: rate.mult, drop: currentDrop(), amp: level, h: t.h, m: t.m, s: t.s, f: t.f, sampleRate: ctx.sampleRate });
+            setRunningUI(true);
+            anchorDisplay(t);
+            startDisplayLoop();
+        }
+        function stop() {
+            liveGen = null;             // ScriptProcessor then outputs silence
+            setRunningUI(false);        // leaves the last value on screen
+        }
+        // If rate/DF changes mid-playback, rebuild the generator from the current TC.
+        function reconfigLive() {
+            if (running && liveGen) {
+                const t = liveGen.tc;
+                liveGen = makeLTCGen({ nominalFps: rate.nominalFps, mult: rate.mult, drop: currentDrop(), amp: level, h: t.h, m: t.m, s: t.s, f: t.f, sampleRate: ctx.sampleRate });
+                anchorDisplay(t);   // re-anchor the display clock to the new rate
+            }
+        }
+
+        startBtn.addEventListener("click", start);
+        stopBtn.addEventListener("click", stop);
+
+        // Spacebar toggles transport (ignore while editing a timecode field).
+        document.addEventListener("keydown", e => {
+            if (e.code === "Space" && e.target.tagName !== "INPUT" && outMode === "generate") {
+                e.preventDefault();
+                running ? stop() : start();
+            }
+        });
+
+        // ------------------------------------------------------------------
+        // Output mode toggle (Download file / Live output) + WAV export.
+        // ------------------------------------------------------------------
+        const modeToggle = document.getElementById("modeToggle");
+        const generateBlock = document.getElementById("generateBlock");
+        const downloadBlock = document.getElementById("downloadBlock");
+        const durM = document.getElementById("durM");
+        const durS = document.getElementById("durS");
+        const srSelect = document.getElementById("srSelect");
+        const bitSelect = document.getElementById("bitSelect");
+        const downloadBtn = document.getElementById("downloadBtn");
+        const exportNote = document.getElementById("exportNote");
+        const renderOverlay = document.getElementById("renderOverlay");
+        const renderTC = document.getElementById("renderTC");
+
+        [durM, durS].forEach(el => el.addEventListener("input", () => {
+            el.value = el.value.replace(/[^0-9]/g, "");
+        }));
+
+        const fmtStart = t => pad(t.h) + ":" + pad(t.m) + ":" + pad(t.s) + (currentDrop() ? ";" : ":") + pad(t.f);
+
+        function setOutMode(mode) {
+            outMode = mode;
+            modeToggle.querySelectorAll(".out-opt").forEach(o => o.classList.toggle("active", o.dataset.v === mode));
+            const gen = mode === "generate";
+            generateBlock.classList.toggle("hidden", !gen);
+            downloadBlock.classList.toggle("hidden", gen);
+            if (!gen && running) stop();   // leaving live output stops playback
+            if (!running) statusText.textContent = gen ? "Idle · Ready to output" : "Ready to render";
+        }
+        modeToggle.querySelectorAll(".out-opt").forEach(opt =>
+            opt.addEventListener("click", () => setOutMode(opt.dataset.v)));
+
+        function exportSeconds() {
+            const m = Math.max(0, parseInt(durM.value || "0", 10) || 0);
+            const s = Math.max(0, Math.min(59, parseInt(durS.value || "0", 10) || 0));
+            return m * 60 + s;
+        }
+
+        // 16- or 24-bit PCM mono WAV encoder.
+        function encodeWAV(samples, sr, bits) {
+            const bytesPer = bits / 8;
+            const dataSize = samples.length * bytesPer;
+            const view = new DataView(new ArrayBuffer(44 + dataSize));
+            const str = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+            str(0, "RIFF"); view.setUint32(4, 36 + dataSize, true); str(8, "WAVE");
+            str(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+            view.setUint32(24, sr, true); view.setUint32(28, sr * bytesPer, true); view.setUint16(32, bytesPer, true); view.setUint16(34, bits, true);
+            str(36, "data"); view.setUint32(40, dataSize, true);
+            let off = 44;
+            for (let i = 0; i < samples.length; i++) {
+                const v = Math.max(-1, Math.min(1, samples[i]));
+                if (bits === 16) {
+                    view.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+                    off += 2;
+                } else {
+                    let nval = Math.round(v < 0 ? v * 0x800000 : v * 0x7fffff);
+                    nval = Math.max(-0x800000, Math.min(0x7fffff, nval)) & 0xffffff;
+                    view.setUint8(off, nval & 0xff);
+                    view.setUint8(off + 1, (nval >> 8) & 0xff);
+                    view.setUint8(off + 2, (nval >> 16) & 0xff);
+                    off += 3;
+                }
+            }
+            return new Blob([view], { type: "audio/wav" });
+        }
+
+        function exportFileName(durSec, t, sr, bits) {
+            const r = rate.label.replace(".", "p") + (currentDrop() ? "DF" : "");
+            const tc = pad(t.h) + "-" + pad(t.m) + "-" + pad(t.s) + "-" + pad(t.f);
+            const dl = pad(Math.floor(durSec / 60)) + "m" + pad(durSec % 60) + "s";
+            return "LTC_" + r + "_TC" + tc + "_" + dl + "_" + sr + "Hz_" + bits + "bit.wav";
+        }
+
+        // Loading overlay with real progress (the render runs in chunks below).
+        const renderBarFill = renderOverlay.querySelector(".render-bar-fill");
+        function showRender(t) {
+            renderOverlay.classList.remove("hidden");
+            renderTC.textContent = fmtStart(t);
+            if (renderBarFill) renderBarFill.style.width = "0%";
+        }
+        function setRenderProgress(p, tc) {
+            if (renderBarFill) renderBarFill.style.width = (p * 100).toFixed(1) + "%";
+            renderTC.textContent = pad(tc.h) + ":" + pad(tc.m) + ":" + pad(tc.s) + (currentDrop() ? ";" : ":") + pad(tc.f);
+        }
+        function hideRender() { renderOverlay.classList.add("hidden"); }
+
+        let renderCancelled = false;
+        const cancelRenderBtn = document.getElementById("cancelRenderBtn");
+        cancelRenderBtn.addEventListener("click", () => { renderCancelled = true; });
+
+        async function exportWav() {
+            const dur = exportSeconds();
+            if (dur <= 0) { exportNote.textContent = "Set a length greater than zero."; return; }
+            const sr = parseInt(srSelect.value, 10);
+            const bits = parseInt(bitSelect.value, 10);
+            const t = getStartTime();
+            renderCancelled = false;
+            downloadBtn.disabled = true;
+            showRender(t);
+            const t0 = performance.now();
+            try {
+                const total = Math.ceil(sr * dur);
+                const buf = new Float32Array(total);
+                const gen = makeLTCGen({ nominalFps: rate.nominalFps, mult: rate.mult, drop: currentDrop(), amp: level, h: t.h, m: t.m, s: t.s, f: t.f, sampleRate: sr });
+                const chunk = Math.max(1, sr >> 1);   // ~0.5 s per slice, yields to keep the UI alive
+                let i = 0;
+                while (i < total) {
+                    if (renderCancelled) { exportNote.textContent = "Render cancelled."; return; }
+                    const n = Math.min(chunk, total - i);
+                    gen.fill(buf.subarray(i, i + n), n);
+                    i += n;
+                    setRenderProgress(i / total, gen.tc);
+                    await new Promise(r => requestAnimationFrame(() => r()));
+                }
+                const blob = encodeWAV(buf, sr, bits);
+                const name = exportFileName(dur, t, sr, bits);
+                // Let the finished bar read for a beat on very fast renders.
+                await new Promise(r => setTimeout(r, Math.max(0, 500 - (performance.now() - t0))));
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+                exportNote.textContent = "Downloaded " + name + " — import onto a mono track, spot to " + fmtStart(t) + ".";
+            } catch (err) {
+                exportNote.textContent = "Export failed: " + (err && err.message ? err.message : err);
+            } finally {
+                hideRender();
+                downloadBtn.disabled = false;
+            }
+        }
+        downloadBtn.addEventListener("click", exportWav);
+
+        // Init.
+        setRateLabel();
+        setSep();
+        paintDf();
+        setMode("custom");
+        setOutMode("download");
+    })();
+    </script>
+</body>
+</html>
